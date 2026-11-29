@@ -16,7 +16,7 @@ speed-threshold baselines rather than reported on accuracy alone.
 ## Results
 
 Trained on a single busy checkpoint (`data/raw/df_4374.parquet`) with a
-chronological 70/15/15 split. Metrics are on the held-out test set of **15,731**
+chronological 70/15/15 split. Metrics are on the held-out test set of **15,194**
 windows (22 features each). Full report: [`results/metrics.md`](results/metrics.md).
 
 **Check the class balance before reading the table.** Congestion is ~10% of
@@ -25,24 +25,34 @@ split is chronological, so each split sees a different balance:
 
 | Split | Congested share |
 |---|---|
-| Train (first 70%) | 5.5% |
-| Validation (next 15%) | 18.8% |
-| **Test (last 15%)** | **25.6%** |
+| Train (first 70%) | 5.4% |
+| Validation (next 15%) | 16.2% |
+| **Test (last 15%)** | **23.7%** |
 
 The model therefore trains on one class balance and is evaluated on another
-roughly 4.7x more congested. Every figure below is against a **25.6%** positive
-rate, which is what the majority-class baseline's 0.744 accuracy and the 0.256
+roughly 4.4x more congested. Every figure below is against a **23.7%** positive
+rate, which is what the majority-class baseline's 0.763 accuracy and the 0.237
 no-skill PR-AUC are both restating. The site-wide ~10% is the right number for
 describing the road, and the wrong one for reading these results.
 
 | Model | Accuracy | Precision | Recall | F1 |
 |---|---|---|---|---|
-| **LSTM (one-step forecast)** | 0.846 | 0.628 | **0.977** | **0.765** |
-| Majority class | 0.744 | 0.000 | 0.000 | 0.000 |
-| Rush-hour rule | 0.740 | 0.490 | 0.344 | 0.404 |
-| Speed threshold\* | 0.975 | 1.000 | 0.901 | 0.948 |
+| **LSTM (one-step forecast)** | 0.878 | 0.666 | **0.972** | **0.791** |
+| Majority class | 0.763 | 0.000 | 0.000 | 0.000 |
+| Rush-hour rule | 0.769 | 0.517 | 0.385 | 0.441 |
+| Speed threshold\* | 0.985 | 1.000 | 0.937 | 0.967 |
 
-LSTM average precision (PR-AUC): **0.893** vs a no-skill baseline of 0.256.
+LSTM average precision (PR-AUC): **0.902** vs a no-skill baseline of 0.237.
+
+**Every label is a measured speed.** An earlier version filled sensor gaps of any length
+by interpolation. The test period contains a 12-day outage (31 October to 12 November
+2024, broken by a few hours of data), so about 1,150 test labels, 7% of the set, came from a
+straight line drawn between its edges, and 45% of those were scored as congested. Gaps of up
+to an hour are still filled as inputs, longer ones are left out, and no window is scored on
+an interpolated interval. [`notebooks/02_sensor_gaps.ipynb`](notebooks/02_sensor_gaps.ipynb)
+shows the outage and how the one-hour limit was chosen. With the gaps handled, the test set
+lost 537 windows and its congested share fell from 25.6% to 23.7%; the earlier figures
+(recall 0.977, F1 0.765, PR-AUC 0.893) are superseded.
 
 \* The speed-threshold rule predicts congestion from the *current* interval's
 average speed — which is exactly what defines the label. It is a sanity check on
@@ -57,9 +67,10 @@ only use information available *before* the predicted interval.
 |---|---|
 | ![Confusion matrix](results/confusion_matrix.png) | ![Per-hour accuracy](results/per_hour_accuracy.png) |
 
-The per-hour breakdown shows where the model earns its keep: accuracy and
-congested-class recall dip around the evening peak (≈17–19h), exactly the window
-a fixed clock-based rule handles worst.
+The per-hour breakdown shows where the model struggles. Accuracy dips in the
+evening peak (18:00 to 20:00) while recall stays near 1.0, so the errors there are
+false alarms rather than missed congestion; recall falls instead as the peak clears
+(20:00 to 22:00, 0.75 to 0.80), when the model calls the end of a jam too early.
 
 ## Data Pipeline
 
@@ -72,8 +83,9 @@ WebTRIS API (pytris)  ->  raw parquet (per checkpoint)  ->  feature engineering 
    exponential-backoff retries. Each site is saved as a parquet file in `data/raw/`.
 2. **Feature engineering** — `TrafficDataProcessor` (`src/traffic_congestion/data.py`)
    turns one site's parquet into a feature frame:
-   - Core signals: Total Volume, Avg mph (sensor dropouts, recorded as 0, are
-     interpolated).
+   - Core signals: Total Volume, Avg mph, placed on a regular 15-minute grid.
+     Sensor dropouts (blank or 0) are interpolated only when they last an hour or
+     less; longer outages stay missing, and windows that touch them are skipped.
    - Lag features at 15 / 30 / 60 min (volume and speed).
    - Rolling mean and std over 1 h / 2 h / 4 h windows.
    - Time features: hour of day, day of week.
@@ -121,7 +133,8 @@ dataclasses in `config.py` (`DataConfig` / `ModelConfig` / `TrainConfig`).
 |-- results/           # metrics.md + evaluation plots
 |-- notebooks/
 |   |-- data_fetch.py             # parallel WebTRIS data collection
-|   `-- Data_exploration.ipynb    # exploratory analysis
+|   |-- Data_exploration.ipynb    # exploratory analysis
+|   `-- 02_sensor_gaps.ipynb      # sensor outages and the gap rule
 |-- data/raw/          # parquet per checkpoint (gitignored)
 |-- .github/workflows/ci.yml
 |-- pyproject.toml
