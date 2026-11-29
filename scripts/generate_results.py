@@ -54,6 +54,7 @@ def main():
     # --- Data ---
     proc = TrafficDataProcessor(args.site)
     proc.prepare_site_data(
+        max_gap=cfg.data.max_gap,
         speed_threshold=cfg.data.speed_threshold,
         lags=cfg.data.lags,
         roll_windows=cfg.data.roll_windows,
@@ -66,8 +67,7 @@ def main():
     )
 
     # --- Class weights from the training portion only ---
-    test_start = info["test_rows_range"][0]
-    train_labels = proc.df["congestion"].iloc[: info["train_rows_range"][1] + 1]
+    train_labels = proc.df["congestion"].iloc[info["train_label_rows"]].astype(int)
     counts = Counter(train_labels.tolist())
     total = sum(counts.values())
     class_weights = {c: total / n for c, n in counts.items()}
@@ -98,8 +98,7 @@ def main():
     model_metrics = classification_metrics(y_true, y_pred)
 
     # Baselines on the exact rows the model predicts (the labels after each window)
-    seq_len = cfg.data.seq_len
-    test_label_df = proc.df.iloc[test_start + seq_len :]
+    test_label_df = proc.df.iloc[info["test_label_rows"]]
     baselines = baseline_metrics(test_label_df)
 
     hours = test_label_df["hour"].values
@@ -116,12 +115,12 @@ def main():
     plot_baseline_comparison(model_metrics, baselines, f"{RESULTS_DIR}/baseline_comparison.png")
 
     # --- Metrics table ---
-    prevalence = split_prevalence(proc.df, info, seq_len)
+    prevalence = split_prevalence(proc.df, info)
     write_metrics_md(args.site, model_metrics, ap, baselines, info, prevalence)
     print("\nWrote results to", RESULTS_DIR)
 
 
-def split_prevalence(df, info, seq_len):
+def split_prevalence(df, info):
     """Congested share of each split, on the label rows the model is scored against.
 
     The split is chronological and congestion is not stationary at this site, so
@@ -131,8 +130,7 @@ def split_prevalence(df, info, seq_len):
     """
     rates = {}
     for name in ("train", "val", "test"):
-        lo, hi = info[f"{name}_rows_range"]
-        labels = df["congestion"].iloc[lo + seq_len : hi + 1]
+        labels = df["congestion"].iloc[info[f"{name}_label_rows"]]
         if len(labels):
             rates[name] = float(labels.mean())
     return rates

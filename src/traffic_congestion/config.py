@@ -17,6 +17,7 @@ class DataConfig:
     handle_imbalance: bool = True       # weighted sampling on the train loader
     lags: tuple = (1, 2, 4)             # lag offsets in 15-min steps
     roll_windows: tuple = (4, 8, 16)    # rolling-window sizes in 15-min steps
+    max_gap: int = 4                    # longest sensor gap filled by interpolation (4 = 1h)
 
 
 @dataclass
