@@ -1,4 +1,4 @@
-"""Data loading, feature engineering, and sequence batching for the TfL M25
+"""Data loading, feature engineering, and sequence batching for the WebTRIS M25
 congestion dataset.
 
 The raw data is one parquet file per motorway checkpoint, recorded at 15-minute

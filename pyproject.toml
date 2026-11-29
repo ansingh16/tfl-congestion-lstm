@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "traffic-congestion"
 version = "0.1.0"
-description = "LSTM congestion classifier for the M25 motorway using TfL sensor data"
+description = "LSTM congestion classifier for the M25 motorway using National Highways WebTRIS sensor data"
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.0",

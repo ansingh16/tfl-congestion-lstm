@@ -1,9 +1,9 @@
-# M25 Congestion Prediction with LSTM on TfL Sensor Data
+# M25 Congestion Prediction with LSTM on National Highways WebTRIS Sensor Data
 
 [![CI](https://github.com/ansingh16/tfl-congestion-lstm/actions/workflows/ci.yml/badge.svg)](https://github.com/ansingh16/tfl-congestion-lstm/actions/workflows/ci.yml)
 
 A PyTorch LSTM that forecasts traffic congestion on the M25 motorway from real
-Transport for London (TfL) sensor data. Each motorway checkpoint reports traffic
+National Highways sensor data, served through the WebTRIS API. Each motorway checkpoint reports traffic
 volume and average speed every 15 minutes; the model reads a 4-hour window of
 recent history and predicts whether the **next** interval will be congested
 (average speed below 30 mph).
@@ -64,11 +64,11 @@ a fixed clock-based rule handles worst.
 ## Data Pipeline
 
 ```
-TfL API (pytris)  ->  raw parquet (per checkpoint)  ->  feature engineering  ->  sliding windows  ->  LSTM
+WebTRIS API (pytris)  ->  raw parquet (per checkpoint)  ->  feature engineering  ->  sliding windows  ->  LSTM
 ```
 
 1. **Fetch** — `notebooks/data_fetch.py` pulls up to 3 years of 15-minute traffic
-   reports for ~90 M25 checkpoints via the `pytris` TfL client, in parallel with
+   reports for ~90 M25 checkpoints via `pytris`, a client for the WebTRIS API, in parallel with
    exponential-backoff retries. Each site is saved as a parquet file in `data/raw/`.
 2. **Feature engineering** — `TrafficDataProcessor` (`src/traffic_congestion/data.py`)
    turns one site's parquet into a feature frame:
@@ -120,7 +120,7 @@ dataclasses in `config.py` (`DataConfig` / `ModelConfig` / `TrainConfig`).
 |-- tests/             # pytest: data pipeline, model, training loop
 |-- results/           # metrics.md + evaluation plots
 |-- notebooks/
-|   |-- data_fetch.py             # parallel TfL data collection
+|   |-- data_fetch.py             # parallel WebTRIS data collection
 |   `-- Data_exploration.ipynb    # exploratory analysis
 |-- data/raw/          # parquet per checkpoint (gitignored)
 |-- .github/workflows/ci.yml
@@ -136,10 +136,9 @@ dataclasses in `config.py` (`DataConfig` / `ModelConfig` / `TrainConfig`).
 pip install -e ".[dev]"        # package + pytest/ruff
 ```
 
-### Fetch data (optional — needs a TfL key)
+### Fetch data (optional)
 
-Register at [api-portal.tfl.gov.uk](https://api-portal.tfl.gov.uk/), put your
-credentials in a `.env` file, then:
+The WebTRIS API is public and needs no key. To download the data:
 
 ```bash
 python notebooks/data_fetch.py   # downloads M25 checkpoints into data/raw/
@@ -184,5 +183,5 @@ pytest
 - **pandas / NumPy** — feature engineering
 - **scikit-learn** — metrics (precision/recall/F1, confusion matrix, PR-AUC)
 - **matplotlib** — evaluation plots
-- **pytris** — TfL API client for data collection
+- **pytris**: client for National Highways' WebTRIS API, used for data collection
 - **pytest / ruff** — tests and linting, run in GitHub Actions CI

@@ -1,4 +1,4 @@
-"""M25 traffic congestion prediction with an LSTM on TfL sensor data."""
+"""M25 traffic congestion prediction with an LSTM on National Highways WebTRIS sensor data."""
 
 from traffic_congestion.config import Config, DataConfig, ModelConfig, TrainConfig
 from traffic_congestion.data import TrafficDataProcessor, TrafficDataset
