@@ -46,6 +46,18 @@ def predict_proba_loader(model, loader, pos_label=1):
     return np.array(y_true), np.array(y_prob)
 
 
+def tune_threshold(y_true, y_prob):
+    """Return the probability cut-off that maximises F1 on (y_true, y_prob).
+
+    Fit it on the validation set and apply it unchanged to the test set. The
+    train and test congestion rates differ (the split is chronological), so the
+    default 0.5 cut-off is not guaranteed to be the right one.
+    """
+    precision, recall, thresholds = precision_recall_curve(y_true, y_prob)
+    f1 = 2 * precision * recall / np.clip(precision + recall, 1e-12, None)
+    return float(thresholds[np.argmax(f1[:-1])])
+
+
 def per_hour_accuracy(y_true, y_pred, hours):
     """Accuracy and congested-class recall broken down by hour of day.
 

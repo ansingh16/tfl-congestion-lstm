@@ -177,14 +177,15 @@ class TrafficDataProcessor:
         batch_size=64,
         shuffle_train=True,
         num_workers=0,
-        handle_imbalance=True,
+        handle_imbalance=False,
     ):
         """Chronologically split into train/val/test ``DataLoader``s.
 
         The split is by time (no shuffling across the boundary) to avoid leaking
         future intervals into training. When ``handle_imbalance`` is set, the
         training loader draws samples with a ``WeightedRandomSampler`` weighted
-        by inverse class frequency.
+        by inverse class frequency. Leave it off when the loss is class-weighted,
+        or the imbalance is corrected twice.
         """
         if self.df is None:
             raise RuntimeError("Call prepare_site_data() before create_loaders_from_df().")

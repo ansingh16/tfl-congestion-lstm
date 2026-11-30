@@ -35,6 +35,7 @@ from traffic_congestion.evaluate import (
     plot_training_history,
     predict_loader,
     predict_proba_loader,
+    tune_threshold,
 )
 
 RESULTS_DIR = "results"
@@ -70,7 +71,9 @@ def main():
     train_labels = proc.df["congestion"].iloc[info["train_label_rows"]].astype(int)
     counts = Counter(train_labels.tolist())
     total = sum(counts.values())
-    class_weights = {c: total / n for c, n in counts.items()}
+    class_weights = (
+        {c: total / n for c, n in counts.items()} if cfg.train.use_class_weights else None
+    )
 
     # --- Train ---
     model = TrafficNet(
@@ -97,6 +100,11 @@ def main():
     _, y_prob = predict_proba_loader(model, test_loader)
     model_metrics = classification_metrics(y_true, y_pred)
 
+    # Cut-off chosen on validation, applied unchanged to test
+    y_val, p_val = predict_proba_loader(model, val_loader)
+    threshold = tune_threshold(y_val, p_val)
+    tuned_metrics = classification_metrics(y_true, (y_prob >= threshold).astype(int))
+
     # Baselines on the exact rows the model predicts (the labels after each window)
     test_label_df = proc.df.iloc[info["test_label_rows"]]
     baselines = baseline_metrics(test_label_df)
@@ -116,7 +124,9 @@ def main():
 
     # --- Metrics table ---
     prevalence = split_prevalence(proc.df, info)
-    write_metrics_md(args.site, model_metrics, ap, baselines, info, prevalence)
+    write_metrics_md(
+        args.site, model_metrics, ap, baselines, info, prevalence, tuned=(threshold, tuned_metrics)
+    )
     print("\nWrote results to", RESULTS_DIR)
 
 
@@ -136,8 +146,11 @@ def split_prevalence(df, info):
     return rates
 
 
-def write_metrics_md(site, model_metrics, ap, baselines, info, prevalence):
-    rows = [("LSTM", model_metrics)] + list(baselines.items())
+def write_metrics_md(site, model_metrics, ap, baselines, info, prevalence, tuned=None):
+    rows = [("LSTM", model_metrics)]
+    if tuned is not None:
+        rows.append(("LSTM_tuned", tuned[1]))
+    rows += list(baselines.items())
     lines = [
         "# Evaluation report",
         "",
@@ -161,6 +174,7 @@ def write_metrics_md(site, model_metrics, ap, baselines, info, prevalence):
     ]
     pretty = {
         "LSTM": "**LSTM (forecast)**",
+        "LSTM_tuned": f"LSTM, cut-off {tuned[0]:.2f} from validation" if tuned else "",
         "majority_class": "Majority class",
         "rush_hour_rule": "Rush-hour rule",
         "speed_threshold": "Speed threshold*",
@@ -171,6 +185,10 @@ def write_metrics_md(site, model_metrics, ap, baselines, info, prevalence):
             f"| {m['recall']:.3f} | {m['f1']:.3f} |"
         )
     lines += [
+        "",
+        "The LSTM row uses a 0.5 cut-off on P(congested); the row below it uses the cut-off "
+        "that maximises F1 on the validation set. Class imbalance is corrected once, in the "
+        "loss.",
         "",
         f"LSTM average precision (PR-AUC): **{ap:.3f}** vs no-skill baseline "
         f"of {model_metrics_pos_rate(baselines):.3f}.",

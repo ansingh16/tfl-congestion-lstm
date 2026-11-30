@@ -14,7 +14,9 @@ class DataConfig:
     seq_len: int = 16                   # window length fed to the LSTM (16 = 4h)
     batch_size: int = 64
     splits: tuple = (0.7, 0.15, 0.15)   # chronological train/val/test fractions
-    handle_imbalance: bool = True       # weighted sampling on the train loader
+    # Weighted sampling on the train loader. Off by default: the loss already weights the
+    # classes (TrainConfig.use_class_weights), and doing both counts the imbalance twice.
+    handle_imbalance: bool = False
     lags: tuple = (1, 2, 4)             # lag offsets in 15-min steps
     roll_windows: tuple = (4, 8, 16)    # rolling-window sizes in 15-min steps
     max_gap: int = 4                    # longest sensor gap filled by interpolation (4 = 1h)
@@ -46,3 +48,10 @@ class Config:
     data: DataConfig = field(default_factory=DataConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
     train: TrainConfig = field(default_factory=TrainConfig)
+
+    def __post_init__(self):
+        if self.data.handle_imbalance and self.train.use_class_weights:
+            raise ValueError(
+                "handle_imbalance and use_class_weights both correct for the class imbalance; "
+                "use one, or the rare class is over-weighted twice"
+            )
